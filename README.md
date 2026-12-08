@@ -1,28 +1,47 @@
 # Saju's Little Universe
 
-A public, shared journal and NEET study companion built with React, TypeScript, Vite, and Supabase.
+A private, mobile-first journal and NEET study companion built with React, TypeScript, Vite, and Supabase.
 
-## Important: shared public data
+## Supabase setup
 
-There is no sign-in. Anyone who can open the website can view, add, edit, and delete the same notes, study records, wishes, and messages. Do not put private, sensitive, or identifying information in this app.
+The app expects these Vite environment variables:
 
-## Run locally
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
 
-1. Copy `.env.example` to `.env.local`.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from your Supabase project's API settings. Never put a service-role key in frontend code.
-3. For a new database, run the SQL files in `supabase/migrations/` in filename order in the Supabase SQL editor.
-4. Run `npm install`, then `npm run dev`.
+Copy `.env.example` to `.env.local` for local development and set both values from the Supabase project's API settings. The frontend uses only the public anon/publishable key; never put a service-role key or database password in frontend code or a `VITE_` variable.
 
-The database policies intentionally allow anonymous visitors to read and modify shared records. This is required for the no-login public site; it is not appropriate for private data.
+### Apply the database schema
 
-### Convert an existing private database
+In the Supabase Dashboard, open **SQL Editor → New query**, paste the complete contents of [`supabase/migrations/20261208120000_secure_user_data.sql`](./supabase/migrations/20261208120000_secure_user_data.sql), and run it. This is a standalone, repeatable migration: it creates any missing tables and indexes, adds ownership columns when migrating an existing schema, enables RLS, and replaces existing app-table policies with authenticated per-user policies. It does not delete table records.
 
-If you already applied the earlier private schema, run `supabase/migrations/20261208100000_make_shared_public.sql` in the SQL editor. It removes the account allowlist and per-user ownership columns while retaining the existing records, which then become visible and editable to anyone using the app. Make a database backup first if you may want to restore the previous access model.
+Do not run the superseded `20261208100000_make_shared_public.sql` migration. It is intentionally a no-op in this source tree.
 
-## Deploy to Vercel
+If the database already contains records created while the site was public, the migration preserves them with `user_id = NULL`. RLS deliberately keeps these legacy records inaccessible until you assign them to the intended account. Back up the database, create Saju's account, then replace the placeholder UUID below and run the statements for the tables whose old data should be retained:
 
-1. Import this repository into Vercel and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the Production (and Preview, if needed) environment.
-2. Use the defaults: build command `npm run build`, output directory `dist`.
-3. Deploy. The app does not use authentication redirects; Vite serves it at `/`. The included service worker and manifest provide install support and an offline fallback.
+```sql
+update public.folders set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.notes set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.study_tasks set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.subject_progress set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.revision_schedule set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.mock_tests set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.wishes set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+update public.personal_messages set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
+```
 
-Only the Supabase URL and public anon key belong in frontend environment variables. Never expose the service-role key in Vercel `VITE_` variables.
+To find an account UUID, use **Authentication → Users** in the Supabase Dashboard. Only assign the legacy records to an account if that person should own all previously public content.
+
+### Configure authentication
+
+Create Saju's user in **Authentication → Users → Add user**. Keep public sign-ups disabled unless you explicitly want to add sign-up functionality. The current app supports email/password sign-in and sign-out; account creation and password management are handled in Supabase Dashboard. Add local and deployed app URLs to **Authentication → URL Configuration → Redirect URLs**.
+
+## Vercel deployment
+
+1. Import the repository into Vercel.
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel's Production environment (and Preview if used).
+3. Use build command `npm run build` and output directory `dist`.
+4. Add the final HTTPS domain to Supabase **Authentication → URL Configuration → Site URL and Redirect URLs**.
+5. Redeploy after setting or changing environment variables.
+
+Notes, folders, study tasks, subject progress, revisions, mock tests, wishes, and personal messages are scoped to the signed-in user by both frontend filters and database RLS policies.
