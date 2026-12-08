@@ -1,47 +1,31 @@
 # Saju's Little Universe
 
-A private, mobile-first journal and NEET study companion built with React, TypeScript, Vite, and Supabase.
+A no-login public journal and NEET study companion built with React, TypeScript, Vite, and Supabase.
+
+## Public data warning
+
+This site is intentionally unrestricted. Anyone who can reach the site can read, insert, edit, and delete records in all eight app tables: `subject_progress`, `revision_schedule`, `wishes`, `study_tasks`, `mock_tests`, `personal_messages`, `notes`, and `folders`. Do not store private, sensitive, or identifying information.
 
 ## Supabase setup
 
-The app expects these Vite environment variables:
+The app reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from its Vite environment. Copy `.env.example` to `.env.local` for local development and set both values from the Supabase project's API settings. The frontend uses only the public publishable/anon key; never put a service-role key or database password in frontend code or a `VITE_` variable.
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+### Apply the SQL migrations
 
-Copy `.env.example` to `.env.local` for local development and set both values from the Supabase project's API settings. The frontend uses only the public anon/publishable key; never put a service-role key or database password in frontend code or a `VITE_` variable.
+In the Supabase Dashboard, open **SQL Editor → New query**.
 
-### Apply the database schema
+- If the app tables already exist, run the complete [`20261208190000_public_anon_access.sql`](./supabase/migrations/20261208190000_public_anon_access.sql) migration.
+- For a new Supabase database, first run [`20261208120000_secure_user_data.sql`](./supabase/migrations/20261208120000_secure_user_data.sql) to create the tables, then run [`20261208190000_public_anon_access.sql`](./supabase/migrations/20261208190000_public_anon_access.sql) to enable public anonymous access.
 
-In the Supabase Dashboard, open **SQL Editor → New query**, paste the complete contents of [`supabase/migrations/20261208120000_secure_user_data.sql`](./supabase/migrations/20261208120000_secure_user_data.sql), and run it. This is a standalone, repeatable migration: it creates any missing tables and indexes, adds ownership columns when migrating an existing schema, enables RLS, and replaces existing app-table policies with authenticated per-user policies. It does not delete table records.
+These migrations preserve existing records and the notes-to-folders relationship. The public-access migration makes `user_id` nullable for anonymous inserts but keeps the existing column and foreign keys. It replaces existing table policies with `anon`/`authenticated` CRUD policies and grants the necessary table privileges.
 
-Do not run the superseded `20261208100000_make_shared_public.sql` migration. It is intentionally a no-op in this source tree.
+The older `20261208000000_initial_schema.sql` and `20261208100000_make_shared_public.sql` files are superseded no-ops; do not use them to provision the database.
 
-If the database already contains records created while the site was public, the migration preserves them with `user_id = NULL`. RLS deliberately keeps these legacy records inaccessible until you assign them to the intended account. Back up the database, create Saju's account, then replace the placeholder UUID below and run the statements for the tables whose old data should be retained:
-
-```sql
-update public.folders set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.notes set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.study_tasks set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.subject_progress set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.revision_schedule set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.mock_tests set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.wishes set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-update public.personal_messages set user_id = 'SAJU_AUTH_USER_UUID' where user_id is null;
-```
-
-To find an account UUID, use **Authentication → Users** in the Supabase Dashboard. Only assign the legacy records to an account if that person should own all previously public content.
-
-### Configure authentication
-
-Create Saju's user in **Authentication → Users → Add user**. Keep public sign-ups disabled unless you explicitly want to add sign-up functionality. The current app supports email/password sign-in and sign-out; account creation and password management are handled in Supabase Dashboard. Add local and deployed app URLs to **Authentication → URL Configuration → Redirect URLs**.
-
-## Vercel deployment
+### Vercel deployment
 
 1. Import the repository into Vercel.
 2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel's Production environment (and Preview if used).
 3. Use build command `npm run build` and output directory `dist`.
-4. Add the final HTTPS domain to Supabase **Authentication → URL Configuration → Site URL and Redirect URLs**.
-5. Redeploy after setting or changing environment variables.
+4. Redeploy after setting or changing environment variables.
 
-Notes, folders, study tasks, subject progress, revisions, mock tests, wishes, and personal messages are scoped to the signed-in user by both frontend filters and database RLS policies.
+The app has no authentication flow or redirect configuration. Public table access is granted by the migration; confirm that the `public` schema is exposed in Supabase API settings.

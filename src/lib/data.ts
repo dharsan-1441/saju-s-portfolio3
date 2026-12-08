@@ -26,40 +26,38 @@ function client() {
   return supabase
 }
 
-async function listRows<T>(table: TableName, userId: string): Promise<T[]> {
-  const { data, error } = await client().from(table).select('*').eq('user_id', userId)
+async function listRows<T>(table: TableName): Promise<T[]> {
+  const { data, error } = await client().from(table).select('*')
   if (error) throw error
   return (data ?? []) as T[]
 }
 
-async function createRow<T>(table: TableName, userId: string, values: Record<string, unknown>): Promise<T> {
+async function createRow<T>(table: TableName, values: Record<string, unknown>): Promise<T> {
   const { data, error } = await client()
     .from(table)
-    .insert({ ...values, user_id: userId })
+    .insert(values)
     .select()
     .single()
   if (error) throw error
   return data as T
 }
 
-async function updateRow<T>(table: TableName, userId: string, id: string, values: Record<string, unknown>): Promise<T> {
+async function updateRow<T>(table: TableName, id: string, values: Record<string, unknown>): Promise<T> {
   const { data, error } = await client()
     .from(table)
     .update(values)
     .eq('id', id)
-    .eq('user_id', userId)
     .select()
     .single()
   if (error) throw error
   return data as T
 }
 
-async function deleteRow(table: TableName, userId: string, id: string): Promise<boolean> {
+async function deleteRow(table: TableName, id: string): Promise<boolean> {
   const { data: deleted, error } = await client()
     .from(table)
     .delete()
     .eq('id', id)
-    .eq('user_id', userId)
     .select('id')
     .maybeSingle()
   if (error) throw error
@@ -67,37 +65,36 @@ async function deleteRow(table: TableName, userId: string, id: string): Promise<
   return true
 }
 
-export async function loadUniverse(userId: string): Promise<UniverseData> {
+export async function loadUniverse(): Promise<UniverseData> {
   const [notes, folders, tasks, subjectProgress, revisions, mockTests, wishes, personalMessages] = await Promise.all([
-    listRows<Note>('notes', userId),
-    listRows<Folder>('folders', userId),
-    listRows<StudyTask>('study_tasks', userId),
-    listRows<SubjectProgress>('subject_progress', userId),
-    listRows<Revision>('revision_schedule', userId),
-    listRows<MockTest>('mock_tests', userId),
-    listRows<Wish>('wishes', userId),
-    listRows<PersonalMessage>('personal_messages', userId),
+    listRows<Note>('notes'),
+    listRows<Folder>('folders'),
+    listRows<StudyTask>('study_tasks'),
+    listRows<SubjectProgress>('subject_progress'),
+    listRows<Revision>('revision_schedule'),
+    listRows<MockTest>('mock_tests'),
+    listRows<Wish>('wishes'),
+    listRows<PersonalMessage>('personal_messages'),
   ])
   return { notes, folders, tasks, subjectProgress, revisions, mockTests, wishes, personalMessages }
 }
 
 export const data = {
-  createNote: (userId: string, values: Record<string, unknown>) => createRow<Note>('notes', userId, values),
-  updateNote: async (userId: string, id: string, values: Record<string, unknown>, expectedUpdatedAt?: string) => {
-    let query = client().from('notes').update(values).eq('id', id).eq('user_id', userId)
+  createNote: (values: Record<string, unknown>) => createRow<Note>('notes', values),
+  updateNote: async (id: string, values: Record<string, unknown>, expectedUpdatedAt?: string) => {
+    let query = client().from('notes').update(values).eq('id', id)
     if (expectedUpdatedAt) query = query.eq('updated_at', expectedUpdatedAt)
     const { data: updated, error } = await query.select().single()
     if (error) throw error
     return updated as Note
   },
-  deleteNote: (userId: string, id: string) => deleteRow('notes', userId, id),
-  createFolder: (userId: string, name: string) => createRow<Folder>('folders', userId, { name }),
-  updateFolder: (userId: string, id: string, name: string) => updateRow<Folder>('folders', userId, id, { name }),
-  deleteFolder: async (userId: string, id: string) => {
+  deleteNote: (id: string) => deleteRow('notes', id),
+  createFolder: (name: string) => createRow<Folder>('folders', { name }),
+  updateFolder: (id: string, name: string) => updateRow<Folder>('folders', id, { name }),
+  deleteFolder: async (id: string) => {
     const { data: detachedNotes, error: detachError } = await client()
       .from('notes')
       .update({ folder_id: null })
-      .eq('user_id', userId)
       .eq('folder_id', id)
       .select()
     if (detachError) throw detachError
@@ -106,28 +103,27 @@ export const data = {
       .from('folders')
       .delete()
       .eq('id', id)
-      .eq('user_id', userId)
       .select('id')
       .maybeSingle()
     if (error) throw error
     if (!deleted) throw new Error('Folder was not found or is not accessible to this account.')
     return detachedNotes as Note[]
   },
-  createTask: (userId: string, values: Record<string, unknown>) => createRow<StudyTask>('study_tasks', userId, values),
-  updateTask: (userId: string, id: string, values: Record<string, unknown>) => updateRow<StudyTask>('study_tasks', userId, id, values),
-  deleteTask: (userId: string, id: string) => deleteRow('study_tasks', userId, id),
-  createProgress: (userId: string, values: Record<string, unknown>) => createRow<SubjectProgress>('subject_progress', userId, values),
-  updateProgress: (userId: string, id: string, values: Record<string, unknown>) => updateRow<SubjectProgress>('subject_progress', userId, id, values),
-  createRevision: (userId: string, values: Record<string, unknown>) => createRow<Revision>('revision_schedule', userId, values),
-  updateRevision: (userId: string, id: string, values: Record<string, unknown>) => updateRow<Revision>('revision_schedule', userId, id, values),
-  deleteRevision: (userId: string, id: string) => deleteRow('revision_schedule', userId, id),
-  createMockTest: (userId: string, values: Record<string, unknown>) => createRow<MockTest>('mock_tests', userId, values),
-  deleteMockTest: (userId: string, id: string) => deleteRow('mock_tests', userId, id),
-  createWish: (userId: string, values: Record<string, unknown>) => createRow<Wish>('wishes', userId, values),
-  updateWish: (userId: string, id: string, values: Record<string, unknown>) => updateRow<Wish>('wishes', userId, id, values),
-  deleteWish: (userId: string, id: string) => deleteRow('wishes', userId, id),
-  savePersonalMessage: async (userId: string, message: PersonalMessage | null, slug: string, title: string, content: string) => {
-    if (message) return updateRow<PersonalMessage>('personal_messages', userId, message.id, { title, content })
-    return createRow<PersonalMessage>('personal_messages', userId, { slug, title, content })
+  createTask: (values: Record<string, unknown>) => createRow<StudyTask>('study_tasks', values),
+  updateTask: (id: string, values: Record<string, unknown>) => updateRow<StudyTask>('study_tasks', id, values),
+  deleteTask: (id: string) => deleteRow('study_tasks', id),
+  createProgress: (values: Record<string, unknown>) => createRow<SubjectProgress>('subject_progress', values),
+  updateProgress: (id: string, values: Record<string, unknown>) => updateRow<SubjectProgress>('subject_progress', id, values),
+  createRevision: (values: Record<string, unknown>) => createRow<Revision>('revision_schedule', values),
+  updateRevision: (id: string, values: Record<string, unknown>) => updateRow<Revision>('revision_schedule', id, values),
+  deleteRevision: (id: string) => deleteRow('revision_schedule', id),
+  createMockTest: (values: Record<string, unknown>) => createRow<MockTest>('mock_tests', values),
+  deleteMockTest: (id: string) => deleteRow('mock_tests', id),
+  createWish: (values: Record<string, unknown>) => createRow<Wish>('wishes', values),
+  updateWish: (id: string, values: Record<string, unknown>) => updateRow<Wish>('wishes', id, values),
+  deleteWish: (id: string) => deleteRow('wishes', id),
+  savePersonalMessage: async (message: PersonalMessage | null, slug: string, title: string, content: string) => {
+    if (message) return updateRow<PersonalMessage>('personal_messages', message.id, { title, content })
+    return createRow<PersonalMessage>('personal_messages', { slug, title, content })
   },
 }

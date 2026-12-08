@@ -16,7 +16,6 @@ import {
   FlaskConical,
   Heart,
   House,
-  LogOut,
   Menu,
   MoreHorizontal,
   NotebookPen,
@@ -130,41 +129,8 @@ function friendlyError(error: unknown) {
 }
 
 export default function App() {
-  const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
-  const [authLoading, setAuthLoading] = useState(true)
-
-  useEffect(() => {
-    const client = supabase
-    if (!client) {
-      setAuthLoading(false)
-      return
-    }
-
-    let active = true
-    void client.auth.getSession().then(({ data: { session }, error }) => {
-      if (error) console.error('Unable to restore the current session:', error.message)
-      if (active) {
-        setUser(session?.user ?? null)
-        setAuthLoading(false)
-      }
-    })
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-    })
-    return () => {
-      active = false
-      subscription.unsubscribe()
-    }
-  }, [])
-
-  const client = supabase
-  if (!client) return <ConfigurationScreen />
-  if (authLoading) return <div className="full-loading"><Flower2 className="loading-flower" /><span>Opening your little universe…</span></div>
-  if (!user) return <LoginScreen />
-  return <Universe user={user} onLogout={async () => {
-    const { error } = await client.auth.signOut()
-    if (error) console.error('Unable to sign out:', error.message)
-  }} />
+  if (!supabase) return <ConfigurationScreen />
+  return <Universe />
 }
 
 function ConfigurationScreen() {
@@ -172,15 +138,15 @@ function ConfigurationScreen() {
     <main className="setup-screen">
       <div className="setup-card">
         <div className="setup-flower"><Flower2 size={29} /></div>
-        <span className="eyebrow">A PRIVATE LITTLE WORLD</span>
+        <span className="eyebrow">A PUBLIC LITTLE WORLD</span>
         <h1>Your universe is almost ready.</h1>
-        <p>Connect a Supabase project to turn on private sign-in and cross-device saving. Your notes will never be stored as pretend demo data.</p>
+        <p>Connect a Supabase project to turn on shared saving across your devices. Your notes will be visible to anyone who can open the website.</p>
         <div className="setup-steps">
           <strong>To get started</strong>
           <ol>
             <li>Copy <code>.env.example</code> to <code>.env.local</code>.</li>
             <li>Add your Supabase project URL and anon key.</li>
-            <li>Run the database migration and create Saju’s account.</li>
+            <li>Run the public-access database migration.</li>
           </ol>
         </div>
         <p className="setup-footnote">Full setup and deployment steps are in the project README.</p>
@@ -189,51 +155,7 @@ function ConfigurationScreen() {
   )
 }
 
-function LoginScreen() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const client = supabase
-    if (!client) return
-    setBusy(true)
-    setError('')
-    const { error: signInError } = await client.auth.signInWithPassword({ email, password })
-    if (signInError) {
-      setError(signInError.message)
-      setBusy(false)
-    }
-  }
-
-  return (
-    <main className="login-screen">
-      <div className="login-decoration decoration-one">✳</div>
-      <div className="login-decoration decoration-two">✦</div>
-      <section className="login-card">
-        <div className="login-brandmark">S<span>✿</span></div>
-        <span className="eyebrow">A LITTLE SPACE, JUST FOR YOU</span>
-        <h1>Welcome home,<br /><em>Saju ♡</em></h1>
-        <p className="login-intro">Your little world of notes, dreams and gentle reminders is waiting.</p>
-        <form className="login-form" onSubmit={(event) => void submit(event)}>
-          <label htmlFor="email">Email address</label>
-          <input id="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
-          <label htmlFor="password">Password</label>
-          <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" />
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="button button-primary login-submit" disabled={busy}>
-            {busy ? 'Opening your world…' : <>Enter my little world <ArrowRight size={17} /></>}
-          </button>
-        </form>
-        <p className="private-note"><Heart size={13} fill="currentColor" /> A private space, made with love.</p>
-      </section>
-    </main>
-  )
-}
-
-function Universe({ user, onLogout }: { user: { id: string }; onLogout: () => Promise<void> }) {
+function Universe() {
   const [page, setPage] = useState<Page>('home')
   const [records, setRecords] = useState<UniverseData>(EMPTY_DATA)
   const [loading, setLoading] = useState(true)
@@ -246,13 +168,13 @@ function Universe({ user, onLogout }: { user: { id: string }; onLogout: () => Pr
     setLoading(true)
     setPageError('')
     try {
-      setRecords(await loadUniverse(user.id))
+      setRecords(await loadUniverse())
     } catch (error) {
       setPageError(friendlyError(error))
     } finally {
       setLoading(false)
     }
-  }, [user.id])
+  }, [])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -300,11 +222,11 @@ function Universe({ user, onLogout }: { user: { id: string }; onLogout: () => Pr
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-note"><Flower2 size={19} /><p>A gentle reminder: you’re doing better than you think.</p></div>
-          <button className="profile-button" onClick={() => void onLogout()}>
+          <div className="profile-button">
             <div className="avatar">S</div>
-            <span><strong>Saju</strong><small>My little space</small></span>
-            <LogOut size={17} />
-          </button>
+            <span><strong>Shared space</strong><small>Open to everyone</small></span>
+            <Heart size={16} />
+          </div>
         </div>
       </aside>
       {sidebarOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
@@ -312,15 +234,15 @@ function Universe({ user, onLogout }: { user: { id: string }; onLogout: () => Pr
         <header className="mobile-header">
           <button className="icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={21} /></button>
           <div className="mobile-brand"><span className="brand-icon small">S<span>✿</span></span><strong>Saju’s Little Universe</strong></div>
-          <button className="icon-button mobile-avatar" aria-label="Sign out" onClick={() => void onLogout()}>S</button>
+          <span className="avatar mobile-avatar" aria-label="Shared public space">S</span>
         </header>
         <div className="content-wrap">
           {pageError && <div className="page-alert" role="alert"><span>{pageError}</span><button className="text-button" onClick={() => void refresh()}>Retry</button></div>}
           {page === 'home' && <HomePage records={records} onNavigate={setPage} />}
-          {page === 'neet' && <NeetPage records={records} userId={user.id} setRecords={setRecords} perform={perform} />}
-          {page === 'notes' && <NotesPage records={records} userId={user.id} setRecords={setRecords} perform={perform} />}
-          {page === 'reminders' && <RemindersPage records={records} userId={user.id} setRecords={setRecords} perform={perform} />}
-          {page === 'more' && <MorePage records={records} userId={user.id} setRecords={setRecords} perform={perform} onLogout={onLogout} onNavigate={setPage} />}
+          {page === 'neet' && <NeetPage records={records} setRecords={setRecords} perform={perform} />}
+          {page === 'notes' && <NotesPage records={records} setRecords={setRecords} perform={perform} />}
+          {page === 'reminders' && <RemindersPage records={records} setRecords={setRecords} perform={perform} />}
+          {page === 'more' && <MorePage records={records} setRecords={setRecords} perform={perform} onNavigate={setPage} />}
         </div>
         <footer className="site-footer"><span>A little space made for your big dreams. Keep going, Saju. ♡</span><span className="footer-hidden">Someone believes in you, always.</span></footer>
       </main>
@@ -423,10 +345,9 @@ function calculateStreak(tasks: StudyTask[]) {
 }
 
 function NeetPage({
-  records, userId, setRecords, perform,
+  records, setRecords, perform,
 }: {
   records: UniverseData
-  userId: string
   setRecords: (update: (value: UniverseData) => UniverseData) => void
   perform: <T>(work: () => Promise<T>, successMessage?: string) => Promise<T | undefined>
 }) {
@@ -451,7 +372,7 @@ function NeetPage({
   async function addTask(event: FormEvent) {
     event.preventDefault()
     if (!taskTitle.trim()) return
-    const task = await perform(() => data.createTask(userId, { title: taskTitle.trim(), subject: taskSubject, target_time: taskTime, task_date: today }))
+    const task = await perform(() => data.createTask({ title: taskTitle.trim(), subject: taskSubject, target_time: taskTime, task_date: today }))
     if (!task) return
     setRecords((value) => ({ ...value, tasks: [task, ...value.tasks] }))
     setTaskTitle('')
@@ -459,7 +380,7 @@ function NeetPage({
 
   async function toggleTask(task: StudyTask) {
     const completed = !task.completed
-    const updated = await perform(() => data.updateTask(userId, task.id, {
+    const updated = await perform(() => data.updateTask(task.id, {
       completed,
       completed_at: completed ? new Date().toISOString() : null,
     }))
@@ -471,7 +392,7 @@ function NeetPage({
 
   async function saveTaskEdit(task: StudyTask) {
     if (!taskDraft.title.trim()) return
-    const updated = await perform(() => data.updateTask(userId, task.id, {
+    const updated = await perform(() => data.updateTask(task.id, {
       title: taskDraft.title.trim(),
       subject: taskDraft.subject,
       target_time: taskDraft.time,
@@ -484,7 +405,7 @@ function NeetPage({
 
   async function removeTask(task: StudyTask) {
     if (!window.confirm(`Remove “${task.title}” from today's plan?`)) return
-    const removed = await perform(() => data.deleteTask(userId, task.id), 'Task removed.')
+    const removed = await perform(() => data.deleteTask(task.id), 'Task removed.')
     if (removed !== undefined) setRecords((value) => ({ ...value, tasks: value.tasks.filter((item) => item.id !== task.id) }))
   }
 
@@ -494,8 +415,8 @@ function NeetPage({
     const total = Math.max(completed, Number(draft?.total ?? '0') || 0)
     const existing = records.subjectProgress.find((item) => item.subject === subject)
     const saved = existing
-      ? await perform(() => data.updateProgress(userId, existing.id, { completed, total }), 'Progress updated.')
-      : await perform(() => data.createProgress(userId, { subject, completed, total }), 'Progress saved.')
+      ? await perform(() => data.updateProgress(existing.id, { completed, total }), 'Progress updated.')
+      : await perform(() => data.createProgress({ subject, completed, total }), 'Progress saved.')
     if (!saved) return
     setRecords((value) => ({ ...value, subjectProgress: [...value.subjectProgress.filter((item) => item.subject !== subject), saved] }))
     setProgressEditing(null)
@@ -504,7 +425,7 @@ function NeetPage({
   async function addRevision(event: FormEvent) {
     event.preventDefault()
     if (!revisionChapter.trim()) return
-    const revision = await perform(() => data.createRevision(userId, {
+    const revision = await perform(() => data.createRevision({
       chapter: revisionChapter.trim(), subject: revisionSubject, revision_date: revisionDate,
     }))
     if (!revision) return
@@ -513,12 +434,12 @@ function NeetPage({
   }
 
   async function toggleRevision(revision: Revision) {
-    const updated = await perform(() => data.updateRevision(userId, revision.id, { revised: !revision.revised }))
+    const updated = await perform(() => data.updateRevision(revision.id, { revised: !revision.revised }))
     if (updated) setRecords((value) => ({ ...value, revisions: value.revisions.map((item) => item.id === revision.id ? updated : item) }))
   }
 
   async function deleteRevision(revision: Revision) {
-    const removed = await perform(() => data.deleteRevision(userId, revision.id), 'Revision removed.')
+    const removed = await perform(() => data.deleteRevision(revision.id), 'Revision removed.')
     if (removed !== undefined) setRecords((value) => ({ ...value, revisions: value.revisions.filter((item) => item.id !== revision.id) }))
   }
 
@@ -607,10 +528,9 @@ function NeetPage({
 }
 
 function NotesPage({
-  records, userId, setRecords, perform,
+  records, setRecords, perform,
 }: {
   records: UniverseData
-  userId: string
   setRecords: (update: (value: UniverseData) => UniverseData) => void
   perform: <T>(work: () => Promise<T>, successMessage?: string) => Promise<T | undefined>
 }) {
@@ -644,7 +564,7 @@ function NotesPage({
     setSaveState('saving')
     const timer = window.setTimeout(async () => {
       try {
-        const saved = await data.updateNote(userId, activeNote.id, {
+        const saved = await data.updateNote(activeNote.id, {
           title: activeNote.title,
           content: activeNote.content,
           category: activeNote.category,
@@ -661,7 +581,7 @@ function NotesPage({
       }
     }, 750)
     return () => window.clearTimeout(timer)
-  }, [activeNote?.id, activeNote?.title, activeNote?.content, activeNote?.category, activeNote?.folder_id, activeNote?.pinned, activeNote?.tags, userId, saveRetry])
+  }, [activeNote?.id, activeNote?.title, activeNote?.content, activeNote?.category, activeNote?.folder_id, activeNote?.pinned, activeNote?.tags, saveRetry])
 
   function updateActive(patch: Partial<Note>) {
     if (!activeNote) return
@@ -669,7 +589,7 @@ function NotesPage({
   }
 
   async function createNote() {
-    const note = await perform(() => data.createNote(userId, { title: '', content: '', category: 'Random Thoughts', tags: [], pinned: false, folder_id: null }))
+    const note = await perform(() => data.createNote({ title: '', content: '', category: 'Random Thoughts', tags: [], pinned: false, folder_id: null }))
     if (!note) return
     setRecords((value) => ({ ...value, notes: [note, ...value.notes] }))
     setSelectedId(note.id)
@@ -680,7 +600,7 @@ function NotesPage({
   async function createFolder() {
     const name = window.prompt('Name your little folder')
     if (!name?.trim()) return
-    const folder = await perform(() => data.createFolder(userId, name.trim()))
+    const folder = await perform(() => data.createFolder(name.trim()))
     if (folder) {
       setRecords((value) => ({ ...value, folders: [...value.folders, folder] }))
       setFilter(folder.id)
@@ -690,13 +610,13 @@ function NotesPage({
   async function renameFolder(folder: Folder) {
     const name = window.prompt('Rename your little folder', folder.name)
     if (!name?.trim() || name.trim() === folder.name) return
-    const updated = await perform(() => data.updateFolder(userId, folder.id, name.trim()), 'Folder renamed.')
+    const updated = await perform(() => data.updateFolder(folder.id, name.trim()), 'Folder renamed.')
     if (updated) setRecords((value) => ({ ...value, folders: value.folders.map((item) => item.id === folder.id ? updated : item) }))
   }
 
   async function deleteFolder(folder: Folder) {
     if (!window.confirm(`Delete the “${folder.name}” folder? Notes in it will stay in your notebook.`)) return
-    const detachedNotes = await perform(() => data.deleteFolder(userId, folder.id), 'Folder deleted.')
+    const detachedNotes = await perform(() => data.deleteFolder(folder.id), 'Folder deleted.')
     if (detachedNotes) {
       setRecords((value) => ({
         ...value,
@@ -710,7 +630,7 @@ function NotesPage({
   async function deleteNote() {
     if (!activeNote || !window.confirm(`Delete “${activeNote.title || 'Untitled thought'}”? This cannot be undone.`)) return
     const id = activeNote.id
-    const removed = await perform(() => data.deleteNote(userId, id), 'Note deleted.')
+    const removed = await perform(() => data.deleteNote(id), 'Note deleted.')
     if (removed !== undefined) {
       setRecords((value) => ({ ...value, notes: value.notes.filter((note) => note.id !== id) }))
       setSelectedId(null)
@@ -719,7 +639,7 @@ function NotesPage({
   }
 
   async function togglePin(note: Note) {
-    const updated = await perform(() => data.updateNote(userId, note.id, { pinned: !note.pinned }, note.updated_at), note.pinned ? 'Note unpinned.' : 'Note pinned.')
+    const updated = await perform(() => data.updateNote(note.id, { pinned: !note.pinned }, note.updated_at), note.pinned ? 'Note unpinned.' : 'Note pinned.')
     if (updated) setRecords((value) => ({ ...value, notes: value.notes.map((item) => item.id === note.id ? updated : item) }))
   }
 
@@ -797,10 +717,9 @@ function NotesPage({
 }
 
 function RemindersPage({
-  records, userId, setRecords, perform,
+  records, setRecords, perform,
 }: {
   records: UniverseData
-  userId: string
   setRecords: (update: (value: UniverseData) => UniverseData) => void
   perform: <T>(work: () => Promise<T>, successMessage?: string) => Promise<T | undefined>
 }) {
@@ -814,7 +733,7 @@ function RemindersPage({
 
   async function saveEnvelope(envelope: typeof ENVELOPES[number]) {
     const existing = messageFor(envelope.slug)
-    const saved = await perform(() => data.savePersonalMessage(userId, existing ?? null, envelope.slug, envelope.title, messageDraft.trim()), 'Your message was saved.')
+    const saved = await perform(() => data.savePersonalMessage(existing ?? null, envelope.slug, envelope.title, messageDraft.trim()), 'Your message was saved.')
     if (saved) {
       setRecords((value) => ({ ...value, personalMessages: [...value.personalMessages.filter((item) => item.slug !== envelope.slug), saved] }))
       setEditing(null)
@@ -864,14 +783,12 @@ function RemindersPage({
 }
 
 function MorePage({
-  records, userId, setRecords, perform, onNavigate, onLogout,
+  records, setRecords, perform, onNavigate,
 }: {
   records: UniverseData
-  userId: string
   setRecords: (update: (value: UniverseData) => UniverseData) => void
   perform: <T>(work: () => Promise<T>, successMessage?: string) => Promise<T | undefined>
   onNavigate: (page: Page) => void
-  onLogout: () => Promise<void>
 }) {
   const [wishDraft, setWishDraft] = useState('')
   const [testName, setTestName] = useState('')
@@ -883,26 +800,26 @@ function MorePage({
   async function addWish(event: FormEvent) {
     event.preventDefault()
     if (!wishDraft.trim()) return
-    const wish = await perform(() => data.createWish(userId, { content: wishDraft.trim(), completed: false }))
+    const wish = await perform(() => data.createWish({ content: wishDraft.trim(), completed: false }))
     if (!wish) return
     setRecords((value) => ({ ...value, wishes: [wish, ...value.wishes] }))
     setWishDraft('')
   }
 
   async function toggleWish(wish: Wish) {
-    const updated = await perform(() => data.updateWish(userId, wish.id, { completed: !wish.completed }))
+    const updated = await perform(() => data.updateWish(wish.id, { completed: !wish.completed }))
     if (updated) setRecords((value) => ({ ...value, wishes: value.wishes.map((item) => item.id === wish.id ? updated : item) }))
   }
 
   async function removeWish(wish: Wish) {
-    const removed = await perform(() => data.deleteWish(userId, wish.id), 'Wish removed.')
+    const removed = await perform(() => data.deleteWish(wish.id), 'Wish removed.')
     if (removed !== undefined) setRecords((value) => ({ ...value, wishes: value.wishes.filter((item) => item.id !== wish.id) }))
   }
 
   async function addTest(event: FormEvent) {
     event.preventDefault()
     if (!testName.trim()) return
-    const test = await perform(() => data.createMockTest(userId, {
+    const test = await perform(() => data.createMockTest({
       name: testName.trim(),
       test_date: testDate,
       physics_score: Number(scores.Physics) || 0,
@@ -920,7 +837,7 @@ function MorePage({
 
   async function removeTest(test: MockTest) {
     if (!window.confirm(`Delete the test entry “${test.name}”?`)) return
-    const removed = await perform(() => data.deleteMockTest(userId, test.id), 'Test entry deleted.')
+    const removed = await perform(() => data.deleteMockTest(test.id), 'Test entry deleted.')
     if (removed !== undefined) setRecords((value) => ({ ...value, mockTests: value.mockTests.filter((item) => item.id !== test.id) }))
   }
 
@@ -929,7 +846,7 @@ function MorePage({
 
   return (
     <div className="inner-page">
-      <PageHeading eyebrow="THE LITTLE EXTRA THINGS" title="More of your universe" description="Dreams, milestones, and all the things you’re becoming." right={<button className="button button-soft logout-button" onClick={() => void onLogout()}><LogOut size={16} /> Sign out</button>} />
+      <PageHeading eyebrow="THE LITTLE EXTRA THINGS" title="More of your universe" description="Dreams, milestones, and all the things you’re becoming." />
       <section className="wish-card paper-card">
         <div className="wish-heading"><div className="wish-flower"><Star size={20} /></div><div><span className="eyebrow">LITTLE BY LITTLE</span><h2>Your wish list</h2><p>Big dreams, tiny plans, lovely things to look forward to.</p></div><div className="wish-count">{completedWishes}<span>of {records.wishes.length} wishes</span></div></div>
         <form className="wish-add-form" onSubmit={(event) => void addWish(event)}><input aria-label="Add a wish" value={wishDraft} onChange={(event) => setWishDraft(event.target.value)} placeholder="Something you hope to do, see, or become…" /><button className="button button-primary"><Plus size={17} /> Add a wish</button></form>
@@ -961,7 +878,7 @@ function MorePage({
         <button className="more-link-card" onClick={() => onNavigate('notes')}><span className="more-link-icon"><NotebookPen size={19} /></span><span><strong>Back to your notebook</strong><small>Pick up a thought where you left off</small></span><ChevronRight size={18} /></button>
         <button className="more-link-card" onClick={() => onNavigate('reminders')}><span className="more-link-icon"><Heart size={19} /></span><span><strong>Find a kind word</strong><small>Letters for the days you need them</small></span><ChevronRight size={18} /></button>
       </section>
-      <div className="privacy-note"><Heart size={14} /> Your little universe is private to your account.</div>
+      <div className="shared-data-note"><Heart size={14} /> Anyone with this website link can view and edit shared data.</div>
     </div>
   )
 }
