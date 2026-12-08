@@ -1,0 +1,17 @@
+{
+  "name": "Saju's Little Universe",
+  "short_name": "Saju's Universe",
+  "description": "Her little world. Her big dreams. Her own beautiful journey.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff8f3",
+  "theme_color": "#fff8f3",
+  "icons": [
+    {
+      "src": "/flower.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
